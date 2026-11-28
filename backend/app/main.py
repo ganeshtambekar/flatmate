@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
 
 from .database import Base, SessionLocal, engine
@@ -109,13 +109,42 @@ app.include_router(system.router)
 
 
 @app.get("/")
-def root():
+def root(request: Request):
+    base = str(request.base_url).rstrip("/")
+    test_urls = {
+        "swagger_docs": f"{base}/docs",
+        "health": f"{base}/api/health",
+        "demo_accounts": f"{base}/api/auth/demo-accounts",
+        "listings": f"{base}/api/listings",
+        "communities_meta": f"{base}/api/communities/meta",
+        "system_metrics": f"{base}/api/system/metrics",
+        "system_partitions": f"{base}/api/system/partitions",
+    }
+    accept = request.headers.get("accept", "")
+    if "text/html" in accept:
+        links_html = "".join(
+            f'<li><strong>{k}</strong>: <a href="{v}" target="_blank">{v}</a></li>'
+            for k, v in test_urls.items()
+        )
+        return HTMLResponse(
+            f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>FlatMate API</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;color:#18181b;line-height:1.6}}
+h1{{margin-bottom:4px}} .badge{{display:inline-block;background:#ecfdf5;color:#047857;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}}
+ul{{background:#f8f7f4;padding:18px 28px;border-radius:14px;border:1px solid #e7e5e4}} li{{margin:6px 0}} a{{color:#e85d3f;text-decoration:none}} a:hover{{text-decoration:underline}}</style>
+</head><body>
+<h1>FlatMate Backend API</h1>
+<span class="badge">LIVE · {engine.dialect.name.upper()}</span>
+<p>Pune Pilot Shared Living Discovery API (v0.2.0). Click any test endpoint below:</p>
+<ul>{links_html}</ul>
+</body></html>"""
+        )
     return {
         "service": "FlatMate – Shared Living Discovery Platform API",
         "version": "0.2.0",
         "pilot_city": "Pune",
-        "docs": "/docs",
-        "health": "/api/health",
+        "database_dialect": engine.dialect.name,
+        "test_urls": test_urls,
     }
 
 

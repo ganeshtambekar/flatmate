@@ -226,7 +226,7 @@ def oauth_authorize(
         raise HTTPException(status_code=400, detail="Unsupported OAuth2 provider. Use google or github.")
 
     state = create_oauth_state(provider)
-    if provider == "google" and os.getenv("GOOGLE_CLIENT_ID"):
+    if provider == "google" and os.getenv("GOOGLE_CLIENT_ID") and os.getenv("GOOGLE_CLIENT_SECRET"):
         params = urlencode({
             "client_id": os.getenv("GOOGLE_CLIENT_ID"),
             "redirect_uri": redirect_uri,
@@ -242,7 +242,7 @@ def oauth_authorize(
             "state": state,
         }
 
-    if provider == "github" and os.getenv("GITHUB_CLIENT_ID"):
+    if provider == "github" and os.getenv("GITHUB_CLIENT_ID") and os.getenv("GITHUB_CLIENT_SECRET"):
         params = urlencode({
             "client_id": os.getenv("GITHUB_CLIENT_ID"),
             "redirect_uri": redirect_uri,

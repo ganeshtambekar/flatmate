@@ -1,3 +1,4 @@
+import json
 import sys
 import traceback
 from pathlib import Path
@@ -8,21 +9,28 @@ if BACKEND_ROOT not in sys.path:
 
 try:
     from app.main import app  # noqa: E402, F401
-except Exception as exc:
-    from fastapi import FastAPI
-    from fastapi.responses import JSONResponse
+except BaseException as exc:
+    _err = f"{type(exc).__name__}: {exc}"
+    _tb = traceback.format_exc().splitlines()[-12:]
 
-    _err_msg = f"{type(exc).__name__}: {exc}"
-    _tb = traceback.format_exc(limit=6)
-    app = FastAPI(title="FlatMate Diagnostic Fallback")
-
-    @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
-    def diagnostic_fallback(path: str = ""):
-        return JSONResponse(
-            status_code=500,
-            content={
-                "status": "startup_import_error",
-                "error": _err_msg,
-                "traceback_tail": _tb.splitlines()[-6:],
-            },
+    async def app(scope, receive, send):
+        if scope.get("type") != "http":
+            return
+        payload = json.dumps(
+            {
+                "status": "import_error",
+                "error": _err,
+                "traceback": _tb,
+                "cwd": str(Path.cwd()),
+                "backend_root": BACKEND_ROOT,
+                "sys_path": sys.path[:6],
+            }
+        ).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 500,
+                "headers": [(b"content-type", b"application/json")],
+            }
         )
+        await send({"type": "http.response.body", "body": payload})

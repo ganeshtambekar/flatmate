@@ -61,7 +61,7 @@ app = FastAPI(
     title="FlatMate – Shared Living Discovery Platform API",
     version="0.2.0",
     description="System-design hardened Pune Pilot API: OAuth2 + Refresh Token Rotation, Cache-Aside, Read/Write Split, Sharding/Partitioning, Outbox & Telemetry.",
-    lifespan=lifespan,
+    lifespan=None if IS_VERCEL else lifespan,
 )
 
 app.add_middleware(

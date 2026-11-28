@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
 
+from .config import IS_VERCEL
 from .database import Base, SessionLocal, engine
 from .infra.partitioning import ensure_postgres_partitions
 from .infra.rate_limit import metrics, rate_limiter
@@ -16,11 +17,12 @@ from .seed import seed_database
 
 _init_lock = threading.Lock()
 _db_initialized = False
+_db_init_error: str = ""
 
 
 def ensure_db_initialized() -> None:
     """Fast, idempotent DB bootstrap safe for both Uvicorn and Vercel Serverless cold starts."""
-    global _db_initialized
+    global _db_initialized, _db_init_error
     if _db_initialized:
         return
     with _init_lock:
@@ -30,22 +32,28 @@ def ensure_db_initialized() -> None:
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1 FROM users LIMIT 1"))
             _db_initialized = True
+            _db_init_error = ""
             return
         except Exception:
             pass
-        Base.metadata.create_all(bind=engine)
-        ensure_postgres_partitions(engine)
-        db = SessionLocal()
         try:
-            seed_database(db)
-        finally:
-            db.close()
-        _db_initialized = True
+            Base.metadata.create_all(bind=engine)
+            ensure_postgres_partitions(engine)
+            db = SessionLocal()
+            try:
+                seed_database(db)
+            finally:
+                db.close()
+            _db_initialized = True
+            _db_init_error = ""
+        except Exception as exc:
+            _db_init_error = f"{type(exc).__name__}: {str(exc)[:200]}"
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    ensure_db_initialized()
+    if not IS_VERCEL:
+        ensure_db_initialized()
     yield
 
 
@@ -155,7 +163,7 @@ def health():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
     except Exception as exc:
-        db_status = f"error: {type(exc).__name__}"
+        db_status = f"error: {type(exc).__name__}: {str(exc)[:180]}"
     return {
         "status": "ok",
         "pilot_city": "Pune",
@@ -163,4 +171,5 @@ def health():
         "version": "0.2.0",
         "database_dialect": engine.dialect.name,
         "database_status": db_status,
+        "db_init_error": _db_init_error or None,
     }

@@ -9,7 +9,10 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 IS_VERCEL = bool(os.getenv("VERCEL"))
 _DEFAULT_SQLITE = "sqlite:////tmp/flatmate.db" if IS_VERCEL else "sqlite:///./flatmate.db"
-DATABASE_URL = os.getenv("DATABASE_URL") or _DEFAULT_SQLITE
+_raw_db_url = (os.getenv("DATABASE_URL") or "").strip().strip('"').strip("'")
+if _raw_db_url.startswith("postgres://"):
+    _raw_db_url = "postgresql://" + _raw_db_url[len("postgres://"):]
+DATABASE_URL = _raw_db_url or _DEFAULT_SQLITE
 
 PUNE_LOCALITIES = [
     {"name": "Hinjawadi", "zone": "West IT Corridor", "avg_room_rent": 11500, "avg_2bhk": 24000, "avg_3bhk": 33000},

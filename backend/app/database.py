@@ -1,7 +1,8 @@
 import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
-from .config import DATABASE_URL
+from sqlalchemy.pool import NullPool
+from .config import DATABASE_URL, IS_VERCEL
 from .infra.rate_limit import metrics
 
 READ_REPLICA_URL = os.getenv("READ_REPLICA_URL") or DATABASE_URL
@@ -10,10 +11,15 @@ IS_SQLITE = DATABASE_URL.startswith("sqlite")
 engine_kwargs = {"pool_pre_ping": True}
 if IS_SQLITE:
     engine_kwargs["connect_args"] = {"check_same_thread": False}
+elif IS_VERCEL:
+    # Serverless best practice with Neon pooler: avoid holding idle connections across frozen invocations
+    engine_kwargs["poolclass"] = NullPool
+    engine_kwargs["connect_args"] = {"connect_timeout": 8}
 else:
     engine_kwargs["pool_size"] = 5
     engine_kwargs["max_overflow"] = 10
     engine_kwargs["pool_recycle"] = 300
+    engine_kwargs["connect_args"] = {"connect_timeout": 8}
 
 engine = create_engine(DATABASE_URL, **engine_kwargs)
 read_engine = (

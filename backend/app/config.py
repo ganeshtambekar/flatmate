@@ -7,7 +7,9 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 SECRET_KEY = os.getenv("FLATMATE_SECRET_KEY", "flatmate-pune-pilot-dev-secret-2026")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./flatmate.db")
+IS_VERCEL = bool(os.getenv("VERCEL"))
+_DEFAULT_SQLITE = "sqlite:////tmp/flatmate.db" if IS_VERCEL else "sqlite:///./flatmate.db"
+DATABASE_URL = os.getenv("DATABASE_URL") or _DEFAULT_SQLITE
 
 PUNE_LOCALITIES = [
     {"name": "Hinjawadi", "zone": "West IT Corridor", "avg_room_rent": 11500, "avg_2bhk": 24000, "avg_3bhk": 33000},

@@ -5,6 +5,11 @@ from fastapi.testclient import TestClient
 
 db_fd, db_path = tempfile.mkstemp(suffix=".db")
 os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
+os.environ["FLATMATE_SECRET_KEY"] = "flatmate-test-secret-key-32-bytes-long"
+os.environ["GOOGLE_CLIENT_ID"] = ""
+os.environ["GOOGLE_CLIENT_SECRET"] = ""
+os.environ["GITHUB_CLIENT_ID"] = ""
+os.environ["GITHUB_CLIENT_SECRET"] = ""
 
 from app.main import app  # noqa: E402
 

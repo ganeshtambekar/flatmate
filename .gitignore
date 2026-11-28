@@ -8,6 +8,7 @@ backend/*.db-wal
 backend/*.db-shm
 .env
 .env.*
+!.env.example
 
 # Node / Next.js
 frontend/node_modules/

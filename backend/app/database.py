@@ -4,18 +4,25 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 from .config import DATABASE_URL
 from .infra.rate_limit import metrics
 
-READ_REPLICA_URL = os.getenv("READ_REPLICA_URL", DATABASE_URL)
+READ_REPLICA_URL = os.getenv("READ_REPLICA_URL") or DATABASE_URL
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine_kwargs = {"pool_pre_ping": True}
+if IS_SQLITE:
+    engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    engine_kwargs["pool_size"] = 5
+    engine_kwargs["max_overflow"] = 10
+    engine_kwargs["pool_recycle"] = 300
 
-engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+engine = create_engine(DATABASE_URL, **engine_kwargs)
 read_engine = (
     engine
     if READ_REPLICA_URL == DATABASE_URL
-    else create_engine(READ_REPLICA_URL, connect_args=connect_args, pool_pre_ping=True)
+    else create_engine(READ_REPLICA_URL, **engine_kwargs)
 )
 
-if DATABASE_URL.startswith("sqlite"):
+if IS_SQLITE:
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record):
         cursor = dbapi_connection.cursor()

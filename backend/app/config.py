@@ -1,4 +1,8 @@
 import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 SECRET_KEY = os.getenv("FLATMATE_SECRET_KEY", "flatmate-pune-pilot-dev-secret-2026")
 ALGORITHM = "HS256"

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .database import Base, SessionLocal, engine
+from .infra.partitioning import ensure_postgres_partitions
 from .infra.rate_limit import metrics, rate_limiter
 from .routers import auth, chat, communities, discovery, groups, listings, living, profiles, safety, system
 from .seed import seed_database
@@ -15,6 +16,7 @@ from .seed import seed_database
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_postgres_partitions(engine)
     db = SessionLocal()
     try:
         seed_database(db)

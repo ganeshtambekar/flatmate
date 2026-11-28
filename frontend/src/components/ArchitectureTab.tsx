@@ -17,6 +17,7 @@ import { apiFetch, getLastTelemetry } from "@/lib/api";
 
 interface SystemMetricsResponse {
   service: string;
+  database_engine?: string;
   cache: {
     backend: string;
     active_keys: number;
@@ -201,7 +202,7 @@ export default function ArchitectureTab() {
               {metricsData.telemetry.replica_reads}R / {metricsData.telemetry.primary_writes}W
             </div>
             <div className="text-xs text-zinc-500 mt-1">
-              Replica reads offloaded from Primary DB
+              {metricsData.database_engine || "PostgreSQL"} · Replica reads offloaded
             </div>
           </div>
 

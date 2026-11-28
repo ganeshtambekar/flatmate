@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from ..database import get_read_db
+from ..database import engine, get_read_db
 from ..infra.cache import cache
 from ..infra.partitioning import build_partition_catalog
 from ..infra.rate_limit import metrics, rate_limiter
@@ -13,6 +13,7 @@ router = APIRouter(prefix="/api/system", tags=["system"])
 @router.get("/metrics")
 def get_system_metrics(db: Session = Depends(get_read_db)):
     outbox_total = db.query(EventOutbox).count()
+    db_label = "PostgreSQL (Neon Serverless)" if engine.dialect.name == "postgresql" else "SQLite (WAL Mode)"
     recent_events = (
         db.query(EventOutbox)
         .order_by(EventOutbox.created_at.desc())
@@ -21,6 +22,7 @@ def get_system_metrics(db: Session = Depends(get_read_db)):
     )
     return {
         "service": "FlatMate Distributed API Gateway",
+        "database_engine": db_label,
         "cache": cache.stats(),
         "rate_limiter": {
             "policy": f"{rate_limiter.limit} req / {rate_limiter.window_seconds}s sliding window",

@@ -27,14 +27,19 @@ export default function SquadsTab() {
   const [selectedLocs, setSelectedLocs] = useState<string[]>(["Wakad", "Baner"]);
   const [desc, setDesc] = useState("");
   const [shortlistGroupId, setShortlistGroupId] = useState<number | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const load = useCallback(async () => {
-    const [gRes, lRes] = await Promise.all([
-      apiFetch<{ groups: RoommateGroup[] }>("/api/groups"),
-      apiFetch<{ listings: PropertyListing[] }>("/api/listings"),
-    ]);
-    setGroups(gRes.groups);
-    setListings(lRes.listings);
+    try {
+      const [gRes, lRes] = await Promise.all([
+        apiFetch<{ groups: RoommateGroup[] }>("/api/groups"),
+        apiFetch<{ listings: PropertyListing[] }>("/api/listings"),
+      ]);
+      setGroups(gRes.groups);
+      setListings(lRes.listings);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load squads");
+    }
   }, []);
 
   useEffect(() => {
@@ -43,43 +48,69 @@ export default function SquadsTab() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiFetch("/api/groups", {
-      method: "POST",
-      body: JSON.stringify({
-        name,
-        target_localities: selectedLocs,
-        target_bhk: targetBhk,
-        max_members: maxMembers,
-        description: desc,
-      }),
-    });
-    setShowCreate(false);
-    setName("");
-    setDesc("");
-    load();
+    setErrorMsg("");
+    try {
+      await apiFetch("/api/groups", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          target_localities: selectedLocs,
+          target_bhk: targetBhk,
+          max_members: maxMembers,
+          description: desc,
+        }),
+      });
+      setShowCreate(false);
+      setName("");
+      setDesc("");
+      load();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to create squad");
+    }
   };
 
   const handleJoin = async (id: number) => {
-    await apiFetch(`/api/groups/${id}/join`, { method: "POST" });
-    load();
+    setErrorMsg("");
+    try {
+      await apiFetch(`/api/groups/${id}/join`, { method: "POST" });
+      load();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not join squad");
+    }
   };
 
   const handleLeave = async (id: number) => {
-    await apiFetch(`/api/groups/${id}/leave`, { method: "POST" });
-    load();
+    setErrorMsg("");
+    try {
+      await apiFetch(`/api/groups/${id}/leave`, { method: "POST" });
+      load();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not leave squad");
+    }
   };
 
   const handleShortlist = async (groupId: number, listingId: number) => {
-    await apiFetch(`/api/groups/${groupId}/shortlist`, {
-      method: "POST",
-      body: JSON.stringify({ listing_id: listingId }),
-    });
-    setShortlistGroupId(null);
-    load();
+    setErrorMsg("");
+    try {
+      await apiFetch(`/api/groups/${groupId}/shortlist`, {
+        method: "POST",
+        body: JSON.stringify({ listing_id: listingId }),
+      });
+      setShortlistGroupId(null);
+      load();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not shortlist flat");
+    }
   };
 
   return (
     <div className="space-y-5">
+      {errorMsg && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 flex items-center justify-between text-xs font-semibold text-rose-800">
+          <span>{errorMsg}</span>
+          <button onClick={() => setErrorMsg("")}>Dismiss</button>
+        </div>
+      )}
       <div className="bg-gradient-to-r from-zinc-900 to-zinc-800 text-white rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/10 text-[#FF9C85] text-xs font-bold">

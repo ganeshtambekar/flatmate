@@ -90,7 +90,7 @@ export default function DiscoverTab({
     loadData();
   }, [loadData]);
 
-  const handleSwipe = async (candidate: CandidateCard, action: "pass" | "like" | "super_like") => {
+  const handleSwipe = useCallback(async (candidate: CandidateCard, action: "pass" | "like" | "super_like") => {
     setCandidates((prev) => prev.filter((c) => c.id !== candidate.id));
     try {
       const res = await apiFetch<{
@@ -98,6 +98,9 @@ export default function DiscoverTab({
         conversation_id: number | null;
       }>("/api/discovery/swipe", {
         method: "POST",
+        headers: {
+          "Idempotency-Key": `swipe-${candidate.id}-${action}-${Date.now()}`,
+        },
         body: JSON.stringify({ target_user_id: candidate.id, action }),
       });
       if (res.is_mutual_match) {
@@ -112,7 +115,24 @@ export default function DiscoverTab({
     } catch {
       loadData();
     }
-  };
+  }, [loadData]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (selectedForDetail || mutualPopup || candidates.length === 0) return;
+      const activeTag = document.activeElement?.tagName.toLowerCase();
+      if (activeTag === "input" || activeTag === "textarea" || activeTag === "select") return;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleSwipe(candidates[0], "pass");
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleSwipe(candidates[0], "like");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [candidates, selectedForDetail, mutualPopup, handleSwipe]);
 
   const handleResetPasses = async () => {
     await apiFetch("/api/discovery/reset-passes", { method: "POST" });

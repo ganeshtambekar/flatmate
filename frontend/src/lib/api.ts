@@ -22,6 +22,10 @@ export function getWsBaseUrl(): string {
   return API_BASE.replace(/^http/, "ws");
 }
 
+export function isWebSocketSupported(): boolean {
+  return API_BASE.includes("localhost") || API_BASE.includes("127.0.0.1");
+}
+
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("flatmate_token");

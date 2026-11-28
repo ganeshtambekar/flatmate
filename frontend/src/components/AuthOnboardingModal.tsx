@@ -78,18 +78,20 @@ const JOURNEYS = [
 export default function AuthOnboardingModal({
   mode,
   currentUser,
+  initialError = "",
   onAuthenticated,
   onClose,
 }: {
   mode: "auth" | "quiz";
   currentUser: UserSummary | null;
+  initialError?: string;
   onAuthenticated: (user: UserSummary) => void;
   onClose?: () => void;
 }) {
   const [tab, setTab] = useState<"demo" | "register" | "login">("demo");
   const [demos, setDemos] = useState<DemoAccount[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
 
   // OAuth2 pilot consent modal state
   const [oauthConsent, setOauthConsent] = useState<{

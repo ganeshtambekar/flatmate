@@ -88,11 +88,15 @@ export interface PropertyListing {
   property_type: string;
   bhk_type: string;
   city: string;
+  shard_key?: string;
   locality: string;
   approx_landmark: string;
   rent_monthly: number;
   deposit_amount: number;
   brokerage_amount: number;
+  lock_in_months?: number;
+  notice_days?: number;
+  rera_or_society_noc?: boolean;
   cost_breakdown: {
     rent: number;
     electricity: number;

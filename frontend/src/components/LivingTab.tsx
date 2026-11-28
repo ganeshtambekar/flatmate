@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { FileCheck2, Receipt, Plus, CheckCircle2, Clock, Sparkles } from "lucide-react";
+import { FileCheck2, Receipt, Plus, CheckCircle2, Clock, Sparkles, Copy, Check } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { LivingPact, SharedExpense } from "@/lib/types";
 
@@ -9,6 +9,8 @@ export default function LivingTab() {
   const [pacts, setPacts] = useState<LivingPact[]>([]);
   const [expenses, setExpenses] = useState<SharedExpense[]>([]);
   const [pendingPerPerson, setPendingPerPerson] = useState(0);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [errorMsg, setErrorMsg] = useState("");
 
   // Pact form
   const [pactForm, setPactForm] = useState({
@@ -71,8 +73,23 @@ export default function LivingTab() {
   };
 
   const handleToggleSettled = async (id: number) => {
-    await apiFetch(`/api/living/expenses/${id}/toggle-settled`, { method: "POST" });
-    load();
+    try {
+      await apiFetch(`/api/living/expenses/${id}/toggle-settled`, { method: "POST" });
+      load();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not update expense");
+    }
+  };
+
+  const handleCopyPact = async (p: LivingPact) => {
+    const summary = `*${p.title}* (${p.partner_name})\n• Quiet Hours: ${p.quiet_hours}\n• Guest Policy: ${p.guest_policy}\n• Cleaning: ${p.cleaning_schedule}\n• Split Rule: ${p.expense_split_rule}\n• Notice Period: ${p.notice_period_days} days`;
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopiedId(p.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setErrorMsg("Could not access clipboard in this browser.");
+    }
   };
 
   return (
@@ -159,12 +176,23 @@ export default function LivingTab() {
         <div className="space-y-3">
           {pacts.map((p) => (
             <div key={p.id} className="bg-white rounded-3xl border border-stone-200 p-5 space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-extrabold text-zinc-900">{p.title}</h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
-                  {p.notice_period_days}d notice
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyPact(p)}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-stone-100 hover:bg-stone-200 text-zinc-700 text-[11px] font-bold"
+                  >
+                    {copiedId === p.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                    {copiedId === p.id ? "Copied" : "Copy Pact"}
+                  </button>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
+                    {p.notice_period_days}d notice
+                  </span>
+                </div>
               </div>
+              {errorMsg && <p className="text-xs text-rose-600 font-semibold">{errorMsg}</p>}
               <div className="text-xs text-zinc-500">With: {p.partner_name || "Flatmates"}</div>
               <div className="grid grid-cols-1 gap-1.5 text-xs bg-stone-50 rounded-2xl p-3.5 border border-stone-100">
                 <div><span className="font-bold text-zinc-800">Quiet Hours:</span> {p.quiet_hours}</div>

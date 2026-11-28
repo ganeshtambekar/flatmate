@@ -11,7 +11,7 @@ import {
   Check,
   X,
 } from "lucide-react";
-import { apiFetch, getToken, getWsBaseUrl } from "@/lib/api";
+import { apiFetch, getToken, getWsBaseUrl, isWebSocketSupported } from "@/lib/api";
 import { ChatMessage, ConversationItem, PropertyListing, UserSummary } from "@/lib/types";
 import Avatar from "./Avatar";
 
@@ -33,20 +33,25 @@ export default function ChatTab({
   const [reportReason, setReportReason] = useState("Suspicious profile or fake listing");
   const [reportDetails, setReportDetails] = useState("");
   const [feedbackMsg, setFeedbackMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const wsRef = useRef<WebSocket | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   const loadConversations = useCallback(async () => {
-    const [convRes, starterRes, lstRes] = await Promise.all([
-      apiFetch<{ conversations: ConversationItem[] }>("/api/chat/conversations"),
-      apiFetch<{ starters: string[] }>("/api/chat/starters"),
-      apiFetch<{ listings: PropertyListing[] }>("/api/listings"),
-    ]);
-    setConversations(convRes.conversations);
-    setStarters(starterRes.starters);
-    setListings(lstRes.listings);
-    if (!activeConvId && convRes.conversations.length > 0) {
-      setActiveConvId(convRes.conversations[0].id);
+    try {
+      const [convRes, starterRes, lstRes] = await Promise.all([
+        apiFetch<{ conversations: ConversationItem[] }>("/api/chat/conversations"),
+        apiFetch<{ starters: string[] }>("/api/chat/starters"),
+        apiFetch<{ listings: PropertyListing[] }>("/api/listings"),
+      ]);
+      setConversations(convRes.conversations);
+      setStarters(starterRes.starters);
+      setListings(lstRes.listings);
+      if (!activeConvId && convRes.conversations.length > 0) {
+        setActiveConvId(convRes.conversations[0].id);
+      }
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load chats");
     }
   }, [activeConvId]);
 
@@ -59,8 +64,12 @@ export default function ChatTab({
   }, [initialConvId]);
 
   const loadMessages = useCallback(async (convId: number) => {
-    const res = await apiFetch<{ messages: ChatMessage[] }>(`/api/chat/conversations/${convId}/messages`);
-    setMessages(res.messages);
+    try {
+      const res = await apiFetch<{ messages: ChatMessage[] }>(`/api/chat/conversations/${convId}/messages`);
+      setMessages(res.messages);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load messages");
+    }
   }, []);
 
   useEffect(() => {
@@ -68,24 +77,31 @@ export default function ChatTab({
     loadMessages(activeConvId);
 
     const token = getToken();
-    if (!token) return;
-    try {
-      const ws = new WebSocket(`${getWsBaseUrl()}/api/chat/ws/${activeConvId}?token=${encodeURIComponent(token)}`);
-      ws.onmessage = (event) => {
-        try {
-          const incoming: ChatMessage = JSON.parse(event.data);
-          setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
-        } catch {
-          // ignore
-        }
-      };
-      wsRef.current = ws;
-      return () => {
-        ws.close();
-      };
-    } catch {
-      // fallback to REST
+    if (token && isWebSocketSupported()) {
+      try {
+        const ws = new WebSocket(`${getWsBaseUrl()}/api/chat/ws/${activeConvId}?token=${encodeURIComponent(token)}`);
+        ws.onmessage = (event) => {
+          try {
+            const incoming: ChatMessage = JSON.parse(event.data);
+            setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+          } catch {
+            // ignore
+          }
+        };
+        wsRef.current = ws;
+        return () => {
+          ws.close();
+        };
+      } catch {
+        // fallback to polling below
+      }
     }
+
+    // Serverless-safe background polling (avoids failing wss:// connections on Vercel)
+    const interval = setInterval(() => {
+      loadMessages(activeConvId);
+    }, 5000);
+    return () => clearInterval(interval);
   }, [activeConvId, loadMessages]);
 
   useEffect(() => {
@@ -98,57 +114,77 @@ export default function ChatTab({
     if (!activeConvId) return;
     const bodyText = (contentToSend ?? text).trim();
     if (!bodyText) return;
-    setText("");
-    const created = await apiFetch<ChatMessage>(`/api/chat/conversations/${activeConvId}/messages`, {
-      method: "POST",
-      body: JSON.stringify({ content: bodyText, shared_listing_id: sharedListingId || null }),
-    });
-    setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id === activeConvId
-          ? {
-              ...c,
-              last_message: {
-                content: created.content,
-                sender_id: created.sender_id,
-                created_at: created.created_at,
-              },
-            }
-          : c
-      )
-    );
+    if (contentToSend === undefined) setText("");
+    setErrorMsg("");
+    try {
+      const created = await apiFetch<ChatMessage>(`/api/chat/conversations/${activeConvId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ content: bodyText, shared_listing_id: sharedListingId || null }),
+      });
+      setMessages((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === activeConvId
+            ? {
+                ...c,
+                last_message: {
+                  content: created.content,
+                  sender_id: created.sender_id,
+                  created_at: created.created_at,
+                },
+              }
+            : c
+        )
+      );
+    } catch (err: unknown) {
+      if (contentToSend === undefined) setText(bodyText);
+      setErrorMsg(err instanceof Error ? err.message : "Could not send message");
+    }
   };
 
   const handleBlock = async () => {
     if (!activeConv?.other_user) return;
-    await apiFetch("/api/safety/block", {
-      method: "POST",
-      body: JSON.stringify({ target_user_id: activeConv.other_user.id }),
-    });
-    setFeedbackMsg(`Blocked ${activeConv.other_user.profile.name}. Conversation hidden.`);
-    setActiveConvId(null);
-    loadConversations();
+    try {
+      await apiFetch("/api/safety/block", {
+        method: "POST",
+        body: JSON.stringify({ target_user_id: activeConv.other_user.id }),
+      });
+      setFeedbackMsg(`Blocked ${activeConv.other_user.profile.name}. Conversation hidden.`);
+      setActiveConvId(null);
+      loadConversations();
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Block failed");
+    }
   };
 
   const handleReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeConv?.other_user) return;
-    await apiFetch("/api/safety/report", {
-      method: "POST",
-      body: JSON.stringify({
-        target_user_id: activeConv.other_user.id,
-        reason: reportReason,
-        details: reportDetails,
-      }),
-    });
-    setShowReportModal(false);
-    setReportDetails("");
-    setFeedbackMsg("Report submitted to Pune Safety Moderation Queue.");
+    try {
+      await apiFetch("/api/safety/report", {
+        method: "POST",
+        body: JSON.stringify({
+          target_user_id: activeConv.other_user.id,
+          reason: reportReason,
+          details: reportDetails,
+        }),
+      });
+      setShowReportModal(false);
+      setReportDetails("");
+      setFeedbackMsg("Report submitted to Pune Safety Moderation Queue.");
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "Report submission failed");
+    }
   };
 
   return (
     <div className="space-y-4">
+      {errorMsg && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs font-semibold text-rose-800 flex items-center justify-between">
+          <span>{errorMsg}</span>
+          <button onClick={() => setErrorMsg("")}>Dismiss</button>
+        </div>
+      )}
       {feedbackMsg && (
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-semibold text-emerald-900 flex items-center justify-between">
           <span className="flex items-center gap-2">
@@ -267,6 +303,11 @@ export default function ChatTab({
                         }`}
                       >
                         <p>{m.content}</p>
+                        {m.created_at && (
+                          <div className={`text-[10px] mt-1 ${mine ? "text-zinc-400 text-right" : "text-zinc-400"}`}>
+                            {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          </div>
+                        )}
                         {m.shared_listing && (
                           <div
                             className={`mt-2 p-2.5 rounded-xl text-xs border ${

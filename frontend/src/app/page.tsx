@@ -33,14 +33,24 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("discover");
   const [chatConvId, setChatConvId] = useState<number | undefined>(undefined);
   const [showQuiz, setShowQuiz] = useState(false);
+  const [authError, setAuthError] = useState("");
 
   useEffect(() => {
     const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const oauthErr = params?.get("error");
     const oauthCode = params?.get("code");
     const oauthState = params?.get("state");
     const oauthProvider =
       params?.get("oauth_provider") ||
       (typeof window !== "undefined" ? sessionStorage.getItem("flatmate_oauth_provider") : null);
+
+    if (oauthErr) {
+      sessionStorage.removeItem("flatmate_oauth_provider");
+      window.history.replaceState({}, document.title, window.location.pathname);
+      setAuthError(`OAuth sign-in was cancelled or denied (${oauthErr}).`);
+      setBooting(false);
+      return;
+    }
 
     if (oauthCode && oauthState && oauthProvider) {
       sessionStorage.removeItem("flatmate_oauth_provider");
@@ -63,7 +73,14 @@ export default function HomePage() {
             setShowQuiz(true);
           }
         })
-        .catch(() => setToken(null, null))
+        .catch((err: unknown) => {
+          setToken(null, null);
+          setAuthError(
+            err instanceof Error
+              ? `OAuth exchange failed: ${err.message}. Ensure this domain (${window.location.origin}) is added to Authorized Redirect URIs.`
+              : "OAuth sign-in failed."
+          );
+        })
         .finally(() => setBooting(false));
       return;
     }
@@ -117,7 +134,17 @@ export default function HomePage() {
   }
 
   if (!user) {
-    return <AuthOnboardingModal mode="auth" currentUser={null} onAuthenticated={handleAuthenticated} />;
+    return (
+      <AuthOnboardingModal
+        mode="auth"
+        currentUser={null}
+        initialError={authError}
+        onAuthenticated={(u) => {
+          setAuthError("");
+          handleAuthenticated(u);
+        }}
+      />
+    );
   }
 
   const navItems: { id: TabId; label: string; icon: React.ElementType }[] = [

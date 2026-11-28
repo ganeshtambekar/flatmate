@@ -40,6 +40,7 @@ class RefreshRequest(BaseModel):
 class OAuthExchangeRequest(BaseModel):
     code: str
     state: str
+    redirect_uri: Optional[str] = "http://localhost:3000"
     # Pilot fallback user metadata when external provider client secrets are not set
     email: Optional[str] = None
     name: Optional[str] = None
@@ -285,6 +286,7 @@ def oauth_exchange(provider: str, payload: OAuthExchangeRequest, db: Session = D
                 "code": payload.code,
                 "client_id": os.getenv("GOOGLE_CLIENT_ID"),
                 "client_secret": os.getenv("GOOGLE_CLIENT_SECRET"),
+                "redirect_uri": payload.redirect_uri or "http://localhost:3000",
                 "grant_type": "authorization_code",
             },
             timeout=8,
@@ -305,16 +307,19 @@ def oauth_exchange(provider: str, payload: OAuthExchangeRequest, db: Session = D
                 "code": payload.code,
                 "client_id": os.getenv("GITHUB_CLIENT_ID"),
                 "client_secret": os.getenv("GITHUB_CLIENT_SECRET"),
+                "redirect_uri": payload.redirect_uri or "http://localhost:3000",
             },
             timeout=8,
         ).json()
-        userinfo = httpx.get(
-            "https://api.github.com/user",
-            headers={"Authorization": f"Bearer {token_resp.get('access_token', '')}"},
-            timeout=8,
-        ).json()
+        gh_headers = {"Authorization": f"Bearer {token_resp.get('access_token', '')}", "Accept": "application/vnd.github+json"}
+        userinfo = httpx.get("https://api.github.com/user", headers=gh_headers, timeout=8).json()
         provider_uid = str(userinfo.get("id"))
         email = userinfo.get("email") or email
+        if not email:
+            emails = httpx.get("https://api.github.com/user/emails", headers=gh_headers, timeout=8).json()
+            if isinstance(emails, list):
+                primary = next((e["email"] for e in emails if e.get("primary") and e.get("verified")), None)
+                email = primary or (emails[0].get("email") if emails else None)
         name = userinfo.get("name") or userinfo.get("login") or name
 
     if not email:

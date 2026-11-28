@@ -157,7 +157,10 @@ export default function AuthOnboardingModal({
       }>(`/api/auth/oauth/${provider}/authorize?redirect_uri=${encodeURIComponent(redirectUri)}`);
 
       if (res.mode === "external_oidc" || res.mode === "external_oauth2") {
-        window.location.href = res.authorization_url;
+        if (typeof window !== "undefined") {
+          sessionStorage.setItem("flatmate_oauth_provider", provider);
+          window.location.href = res.authorization_url;
+        }
         return;
       }
 

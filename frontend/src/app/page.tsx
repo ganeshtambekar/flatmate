@@ -35,6 +35,39 @@ export default function HomePage() {
   const [showQuiz, setShowQuiz] = useState(false);
 
   useEffect(() => {
+    const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    const oauthCode = params?.get("code");
+    const oauthState = params?.get("state");
+    const oauthProvider =
+      params?.get("oauth_provider") ||
+      (typeof window !== "undefined" ? sessionStorage.getItem("flatmate_oauth_provider") : null);
+
+    if (oauthCode && oauthState && oauthProvider) {
+      sessionStorage.removeItem("flatmate_oauth_provider");
+      window.history.replaceState({}, document.title, window.location.pathname);
+      apiFetch<{ access_token: string; refresh_token: string; user: UserSummary }>(
+        `/api/auth/oauth/${oauthProvider}/exchange`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            code: oauthCode,
+            state: oauthState,
+            redirect_uri: window.location.origin,
+          }),
+        }
+      )
+        .then((res) => {
+          setToken(res.access_token, res.refresh_token);
+          setUser(res.user);
+          if (!res.user.profile.onboarding_completed) {
+            setShowQuiz(true);
+          }
+        })
+        .catch(() => setToken(null, null))
+        .finally(() => setBooting(false));
+      return;
+    }
+
     const token = getToken();
     if (!token) {
       setBooting(false);
